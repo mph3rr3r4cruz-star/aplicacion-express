@@ -1,17 +1,11 @@
-//Importamos las librarías requeridas
-const express = require('express')
-const bodyParser = require('body-parser')
+const express = require('express');
+const bodyParser = require('body-parser');
 const sqlite3 = require('sqlite3').verbose();
 
-//Documentación en https://expressjs.com/en/starter/hello-world.html
-const app = express()
+const app = express();
+const jsonParser = bodyParser.json();
 
-//Creamos un parser de tipo application/json
-//Documentación en https://expressjs.com/en/resources/middleware/body-parser.html
-const jsonParser = bodyParser.json()
-
-
-// Abre la base de datos de SQLite
+// Abre la base de datos
 let db = new sqlite3.Database('./base.sqlite3', (err) => {
     if (err) {
         console.error(err.message);
@@ -24,68 +18,63 @@ let db = new sqlite3.Database('./base.sqlite3', (err) => {
         created_at INTEGER
     )`, (err) => {
         if (err) {
-            console.error(err.message);
+            console.error("Error creando tabla:", err.message);
         } else {
-            console.log('Tabla tareas creada o ya existente.');
+            console.log('Tabla tareas lista.');
         }
     });
 });
 
-//Creamos un endpoint de login que recibe los datos como json
-app.post('/insert', jsonParser, function (req, res) {
-    //Imprimimos el contenido del campo todo
+// Endpoint para AGREGAR (POST) - Ya lo tenías
+app.post('/agrega_todo', jsonParser, function (req, res) {
     const { todo } = req.body;
-   
-    console.log(todo);
-    res.setHeader('Content-Type', 'application/json');
-    
 
     if (!todo) {
-        res.status(400).send('Falta información necesaria');
+        res.status(400).json({ error: 'Falta el campo "todo"' });
         return;
     }
-    const stmt  =  db.prepare('INSERT INTO todos (todo, created_at) VALUES (?, CURRENT_TIMESTAMP)');
 
-    stmt.run(todo, (err) => {
+    const stmt = db.prepare('INSERT INTO todos (todo, created_at) VALUES (?, CURRENT_TIMESTAMP)');
+    stmt.run(todo, function(err) {
         if (err) {
-          console.error("Error running stmt:", err);
-          res.status(500).send(err);
-          return;
-
+            res.status(500).send("Error en la base de datos");
         } else {
-          console.log("Insert was successful!");
+            res.status(201).json({
+                status: 'ok',
+                id: this.lastID,
+                mensaje: 'Tarea guardada correctamente'
+            });
         }
     });
-
     stmt.finalize();
-    
-    //Enviamos de regreso la respuesta
-    res.setHeader('Content-Type', 'application/json');
-    res.status(201).send();
-})
+});
 
+// a) NUEVO ENDPOINT: Obtener lista (GET) usando SELECT
+app.get('/obtener_todos', function (req, res) {
+    // Consulta SQL para seleccionar todo de la tabla 'todos'
+    const sql = "SELECT * FROM todos";
 
+    // db.all recupera todas las filas que coincidan
+    db.all(sql, [], (err, rows) => {
+        if (err) {
+            console.error(err.message);
+            res.status(500).json({ error: "Error al consultar la base de datos" });
+            return;
+        }
+        
+        // Devolvemos las filas (rows) en formato JSON
+        res.json({
+            status: 'ok',
+            data: rows
+        });
+    });
+});
 
 app.get('/', function (req, res) {
-    //Enviamos de regreso la respuesta
-    res.setHeader('Content-Type', 'application/json');
-    res.end(JSON.stringify({ 'status': 'ok2' }));
-})
+    res.json({ 'status': 'Servidor funcionando' });
+});
 
-
-//Creamos un endpoint de login que recibe los datos como json
-app.post('/login', jsonParser, function (req, res) {
-    //Imprimimos el contenido del body
-    console.log(req.body);
-
-    //Enviamos de regreso la respuesta
-    res.setHeader('Content-Type', 'application/json');
-    res.end(JSON.stringify({ 'status': 'ok' }));
-})
-
-//Corremos el servidor en el puerto 3000
 const port = 3000;
-
 app.listen(port, () => {
-    console.log(`Aplicación corriendo en http://localhost:${port}`)
-})
+    console.log(`Aplicación corriendo en http://localhost:${port}`);
+});
